@@ -12,10 +12,16 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import matplotlib.pyplot as plt
+try:
+    import matplotlib.pyplot as plt
+except Exception:  # pragma: no cover
+    plt = None
 import numpy
 import pytest
 import torch
+
+import sys
+from pathlib import Path
 
 from earth2grid.healpix import XY, Grid, PaddingBackends, pad, pad_backend, pad_with_dim
 
@@ -39,6 +45,8 @@ def test_hpx_pad(regtest):
 
 
 def test_hpx_pad_versus_zephyr(tmp_path):
+    if plt is None:
+        pytest.skip("matplotlib is not available in this environment.")
     order = 3
     nside = 2**order
 
@@ -167,3 +175,50 @@ def test_healpix_pad_torch_compile(backend, device):
     except Exception:
         retval = False
     assert retval
+
+
+def _import_modulus_HEALPixPadding():
+    """Import modulus' HEALPixPadding if the local uw-research checkout is present."""
+    try:
+        from physicsnemo.models.dlwp_healpix_layers.healpix_layers import HEALPixPadding  # type: ignore
+
+        return HEALPixPadding
+    except Exception:
+        uw_research_root = Path(__file__).resolve().parents[4]
+        modulus_root = uw_research_root / "modulus-uw"
+        if not modulus_root.exists():
+            raise
+        sys.path.insert(0, str(modulus_root))
+        from physicsnemo.models.dlwp_healpix_layers.healpix_layers import HEALPixPadding  # type: ignore
+
+        return HEALPixPadding
+
+
+@pytest.mark.parametrize("nside", [4, 8])
+@pytest.mark.parametrize("padding", [1, 2])
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_healpix_pad_isolat_versus_modulus(nside, padding, device):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA not available.")
+
+    HEALPixPadding = _import_modulus_HEALPixPadding()
+
+    B = 2
+    C = 2
+    x = torch.randn([B, 12, C, nside, nside], device=device, dtype=torch.float32, requires_grad=True)
+
+    # Earth2grid
+    y_e2g = pad(x, padding=padding, padding_mode="isolat")
+
+    # Modulus pads folded tensors and returns folded tensors; convert to/from [B, F, C, H, W].
+    x_folded = x.reshape(B * 12, C, nside, nside)
+    mod_pad = HEALPixPadding(padding=padding, hpx_padding_mode="isolat").to(device)
+    y_folded = mod_pad(x_folded)
+    y_mod = y_folded.reshape(B, 12, C, nside + 2 * padding, nside + 2 * padding)
+
+    assert y_e2g.shape == y_mod.shape
+    assert torch.allclose(y_e2g, y_mod, rtol=0, atol=1e-6)
+
+    # Gradient smoke test (ensures the gather path is differentiable).
+    y_e2g.mean().backward()
+    assert torch.isfinite(x.grad).all()

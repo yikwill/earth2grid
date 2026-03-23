@@ -63,7 +63,7 @@ def pad_backend(backend: PaddingBackends):
     _backend = old_backend
 
 
-def pad(x: torch.Tensor, padding: int) -> torch.Tensor:
+def pad(x: torch.Tensor, padding: int, padding_mode: str = "karlbauer") -> torch.Tensor:
     """
     Pad each face consistently with its according neighbors in the HEALPix
 
@@ -95,11 +95,19 @@ def pad(x: torch.Tensor, padding: int) -> torch.Tensor:
     if x.device.type != "cuda" and _backend == PaddingBackends.cuda:
         backend = PaddingBackends.indexing
 
+    if padding_mode not in ("karlbauer", "isolat"):
+        raise ValueError(f"Invalid padding_mode={padding_mode!r}, expected 'karlbauer' or 'isolat'.")
+
     if backend == PaddingBackends.zephyr:
+        if padding_mode != "karlbauer":
+            raise NotImplementedError("The zephyr padding backend only supports 'karlbauer'.")
         return python_legacy(x, padding)
     elif backend == PaddingBackends.indexing:
-        return pad_python(x, padding)
+        return pad_python(x, padding, padding_mode=padding_mode)
     elif backend == PaddingBackends.cuda:
+        if padding_mode != "karlbauer":
+            # No CUDA kernel for isolat yet; use indexing gather instead.
+            return pad_python(x, padding, padding_mode=padding_mode)
         if x.ndim == 5:
             channels_last = x.stride(2) == 1
             if channels_last:
