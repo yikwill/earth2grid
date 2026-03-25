@@ -177,21 +177,25 @@ def test_healpix_pad_torch_compile(backend, device):
     assert retval
 
 
-def _import_modulus_HEALPixPadding():
-    """Import modulus' HEALPixPadding if the local uw-research checkout is present."""
+def _import_modulus_HEALPixPaddingIsolatitudeReference():
+    """Import modulus' HEALPixPaddingIsolatitudeReference if the checkout is present."""
     try:
-        from physicsnemo.models.dlwp_healpix_layers.healpix_layers import HEALPixPadding  # type: ignore
+        from physicsnemo.models.dlwp_healpix_layers.healpix_paddings import (  # type: ignore
+            HEALPixPaddingIsolatitudeReference,
+        )
 
-        return HEALPixPadding
+        return HEALPixPaddingIsolatitudeReference
     except Exception:
         uw_research_root = Path(__file__).resolve().parents[4]
         modulus_root = uw_research_root / "modulus-uw"
         if not modulus_root.exists():
             raise
         sys.path.insert(0, str(modulus_root))
-        from physicsnemo.models.dlwp_healpix_layers.healpix_layers import HEALPixPadding  # type: ignore
+        from physicsnemo.models.dlwp_healpix_layers.healpix_paddings import (  # type: ignore
+            HEALPixPaddingIsolatitudeReference,
+        )
 
-        return HEALPixPadding
+        return HEALPixPaddingIsolatitudeReference
 
 
 @pytest.mark.parametrize("nside", [4, 8])
@@ -201,7 +205,7 @@ def test_healpix_pad_isolat_versus_modulus(nside, padding, device):
     if device == "cuda" and not torch.cuda.is_available():
         pytest.skip("CUDA not available.")
 
-    HEALPixPadding = _import_modulus_HEALPixPadding()
+    HEALPixPaddingIsolatitudeReference = _import_modulus_HEALPixPaddingIsolatitudeReference()
 
     B = 2
     C = 2
@@ -212,7 +216,7 @@ def test_healpix_pad_isolat_versus_modulus(nside, padding, device):
 
     # Modulus pads folded tensors and returns folded tensors; convert to/from [B, F, C, H, W].
     x_folded = x.reshape(B * 12, C, nside, nside)
-    mod_pad = HEALPixPadding(padding=padding, hpx_padding_mode="isolat").to(device)
+    mod_pad = HEALPixPaddingIsolatitudeReference(padding=padding).to(device)
     y_folded = mod_pad(x_folded)
     y_mod = y_folded.reshape(B, 12, C, nside + 2 * padding, nside + 2 * padding)
 

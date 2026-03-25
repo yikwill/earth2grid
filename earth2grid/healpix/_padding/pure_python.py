@@ -130,16 +130,20 @@ def _get_indices_isolat_cpu(nside: int, padding: int) -> torch.Tensor:
     """
     # Import modulus lazily to avoid hard dependency when earth2grid is used standalone.
     try:
-        from physicsnemo.models.dlwp_healpix_layers.healpix_layers import HEALPixPadding
+        from physicsnemo.models.dlwp_healpix_layers.healpix_paddings import (
+            HEALPixPaddingIsolatitudeReference,
+        )
     except Exception:
         # Attempt to load `modulus-uw` from the local uw-research workspace.
         uw_research_root = Path(__file__).resolve().parents[5]
         modulus_root = uw_research_root / "modulus-uw"
         if modulus_root.exists():
             sys.path.insert(0, str(modulus_root))
-        from physicsnemo.models.dlwp_healpix_layers.healpix_layers import HEALPixPadding  # type: ignore
+        from physicsnemo.models.dlwp_healpix_layers.healpix_paddings import (
+            HEALPixPaddingIsolatitudeReference,
+        )  # type: ignore
 
-    # Modulus HEALPixPadding expects folded input: [B*F, C, H, W].
+    # Modulus HEALPixPaddingIsolatitudeReference expects folded input: [B*F, C, H, W].
     B = 1
     C = 2  # channel0=id, channel1=id^2
     H = nside
@@ -153,7 +157,7 @@ def _get_indices_isolat_cpu(nside: int, padding: int) -> torch.Tensor:
     x_faces = torch.stack((ch0, ch1), dim=1).unsqueeze(0)  # [B, F, C, H, W]
     x_folded = x_faces.reshape(B * 12, C, H, H)
 
-    pad_mod = HEALPixPadding(padding=padding, hpx_padding_mode="isolat")
+    pad_mod = HEALPixPaddingIsolatitudeReference(padding=padding)
     with torch.no_grad():
         y_folded = pad_mod(x_folded)
 
